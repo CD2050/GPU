@@ -1,6 +1,6 @@
-# Human Grid · 凑出 10
+# Human Grid · 举牌教室
 
-UE5 C++ 项目插件，包含一个用 HUD 绘制的三人关卡。无需导入美术资源。仓库根目录就是插件，不能直接当作 .uproject 打开。
+UE5 C++ 插件，10×10 HUD 原型。仓库根目录就是插件，不能直接当作 .uproject 打开。
 
 ## 第一次运行
 
@@ -9,13 +9,22 @@ UE5 C++ 项目插件，包含一个用 HUD 绘制的三人关卡。无需导入�
 3. Windows 下右键 .uproject 生成 Visual Studio 项目文件。打开 .sln，选择 Development Editor 和 Win64，生成 GridLab。重新打开项目，在 Edit → Plugins 中确认 Human Grid 启用。
 4. 在内容浏览器新建 Blueprint Class，父类选 GameModeBase，命名 BP_GridMode。打开 Class Defaults，把 HUD Class 改为 GridDemoHUD，编译并保存。
 5. 打开空地图，在 World Settings → GameMode Override 选 BP_GridMode。保存地图，在 Project Settings → Maps & Modes 把 Game Default Map 设为这张地图。点击 Play，再点击游戏窗口取得焦点。
-6. 按 Enter 或手柄 A，中央应为 3。按右，再按上七次，把右侧 2 调到 9。再次单步应显示 Solved!。按 R 或手柄 X 重置。手柄使用十字键。
+6. 点击虚线格放桌，点击实心格选中。按 W/S 调整数值，按数字 0 直接设置零。O 切换运算符，常数先切回加法。已有输入线的桌子要先移除输入线才能改常数。
+7. 按住源桌拖到同排或同列的目标桌，松开建立实线，再拖一次删除。第一条输入是 B，第二条是 C。最多两条。删除第一条后第二条前移。
+8. Enter 从头运行，Tab 单步，R 清除结果保留布局。方向键移动，空格放桌或选择起点和终点，Delete 取消选线或删除桌子。手柄依次用 Menu、RT、X、十字键、A、B，RB/LB 调数字，Y 切换运算符。
 
-## 如何改代码
+## 两个实验
 
-- Source/HumanGrid/GridDemoHUD.cpp 设置初值、输入和显示。HUD 轮询按键用于快速演示，正式关卡建议迁到 PlayerController 和 Enhanced Input，避免逻辑依赖绘制。
-- Source/HumanGrid/GridCore.h 是独立 C++17 核心。Cell 顺序为 Value、Op、A、B。0 保持，1 到 6 依次为加、减、乘、除、大于、小于。操作数 -1 到 -4 对应上、下、左、右。Value 中的负数仍是普通数值。
-- Step 统一读取旧值，成功返回 -1。失败返回从零开始的行优先格子编号，整步不提交。小网格使用固定数组，大波场应换成堆上的可复用缓冲区。尚未实现跨格写指令、历史层和波场。
+- 摆出左、中、右和中下四桌。左设 5，右设 3，左→中、右→中、中→下。中、下保持默认加号。第一次单步中间举 8，第二次下方举 8。下方编译为 ADD UP 0。
+- 在三行三列区域的左中和上中分别设 5 和 3，连到右中和下中。水平绿线与垂直黄线独立。中间空着或放一张无输入的普通桌，运行都得到 5 和 3。给中间设常数 0 后再运行，两路都变红并显示 BLOCKED。
+
+## 执行约定
+
+- 常数第零拍举牌，普通桌没有输入就不举牌。每拍只看拍初的牌，同时提交结果。每人每次运行只举一次，保持到重置或编辑。已经读完的结果不会被后来举起的牌撤销。
+- 编译保留固定来源编号及数字方向码，上下左右为 -1、-2、-3、-4。默认加法，第二输入缺省为 0。交叉点不合并数据。中间举牌会挡住指定来源，不会替代它。
+- 无法继续时，遮挡显示 BLOCKED，循环或缺数据显示 WAITING。除零等错误显示 MATH ERROR，当前拍不提交。绿色桌面表示已举牌。格内只预览前四个字符，选中查看数值。
+- Source/HumanGrid/GridCore.h 为独立 C++17 核心。修改 Desks 后调用 Reset 再 Step，或直接 Run。运行时不要修改布局。GridDemoHUD.cpp 只负责交互和绘制。暂未实现动画、跨桌写指令或波场。
+
 - Linux 或 macOS 在仓库根目录执行 `c++ -std=c++17 Tests/test.cpp -o gridtest && ./gridtest`。Windows 在 VS 开发者命令提示符执行 `cl /std:c++17 /EHsc Tests\\test.cpp && test.exe`。成功时无输出。只测试核心。
 
 ## Steam Deck 验收清单
