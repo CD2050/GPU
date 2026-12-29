@@ -51,4 +51,31 @@ int main()
     assert(g.ToggleLink(7,4) && g.Run()==State::Waiting);
     g.Reset();
     assert(!c[4].Raised && g.Status==State::Editing);
+
+    for (int i=0;i<9;++i)
+    {
+        Grid<3,3> w;
+        w.Desks[4]={true,true,8};
+        bool axis=i==1 || i==3 || i==5 || i==7;
+        assert(w.CanFinish(4,i)==axis && w.Finish(4,i)==axis);
+    }
+    for (int reverse=0;reverse<2;++reverse)
+    for (int mode=0;mode<4;++mode)
+    {
+        Grid<3,1> w;
+        w.Desks[0]={true,true,8};
+        w.Desks[2]={true,true,2};
+        WireMode left=mode<2 ? WireMode::Add : WireMode::Mul;
+        WireMode right=WireMode(mode);
+        assert(w.Finish(reverse?2:0,1,reverse?right:left));
+        assert(w.Finish(reverse?0:2,1,reverse?left:right));
+        double expected[]={10,6,16,4};
+        assert(w.Run()==State::Done && w.Cells[1].Value==expected[mode]);
+    }
+    Grid<3,1> unary;
+    unary.Desks[0]={true,true,2};
+    unary.Desks[2]={true,true,1};
+    assert(unary.Finish(0,1,WireMode::Div));
+    assert(!unary.CanFinish(2,1,WireMode::Add));
+    assert(unary.Run()==State::Done && unary.Cells[1].Value==0.5);
 }
