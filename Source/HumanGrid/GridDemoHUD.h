@@ -14,6 +14,7 @@ private:
     HumanGrid::Grid<10,10> Board;
     int Selected = 0;
     int StartDesk = -1;
+    bool MouseWire = false;
     bool Started = false;
     bool InvalidLink = false;
 };
