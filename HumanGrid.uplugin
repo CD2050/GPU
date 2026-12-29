@@ -1,0 +1,8 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1",
+  "FriendlyName": "Human Grid",
+  "EnabledByDefault": true,
+  "Modules": [{"Name":"HumanGrid","Type":"Runtime","LoadingPhase":"Default"}]
+}
