@@ -33,7 +33,9 @@ void AGridDemoHUD::DrawHUD()
     };
     auto Link=[&](int I)
     {
-        InvalidLink=!Board.ToggleLink(StartDesk,I);
+        InvalidLink=!Board.Finish(StartDesk,I);
+        if (InvalidLink) return;
+        Selected=I;
         StartDesk=-1;
     };
     float MX=0, MY=0;
@@ -44,16 +46,17 @@ void AGridDemoHUD::DrawHUD()
         if (MX>=40 && MX<760 && MY>=40 && MY<760)
             Hover=int((MY-40)/72)*10+int((MX-40)/72);
     }
+    if (PC->WasInputKeyJustPressed(EKeys::RightMouseButton))
+    {
+        StartDesk=-1;
+        InvalidLink=false;
+        if (Hover>=0 && D[Hover].Exists) Selected=Hover;
+    }
     if (Hover>=0 && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
     {
-        Selected=Hover;
-        if (D[Hover].Exists) StartDesk=Hover;
-        else { Place(Hover); StartDesk=-1; }
-    }
-    if (PC->WasInputKeyJustReleased(EKeys::LeftMouseButton))
-    {
-        if (StartDesk>=0 && Hover>=0 && Hover!=StartDesk) Link(Hover);
-        StartDesk=-1;
+        if (StartDesk>=0) Link(Hover);
+        else if (D[Hover].Exists) { StartDesk=Hover; MouseWire=true; InvalidLink=false; }
+        else { Place(Hover); Selected=Hover; }
     }
     if (Press(EKeys::Left,EKeys::Gamepad_DPad_Left) && Selected%10) --Selected;
     if (Press(EKeys::Right,EKeys::Gamepad_DPad_Right) && Selected%10<9) ++Selected;
@@ -63,7 +66,7 @@ void AGridDemoHUD::DrawHUD()
     {
         if (StartDesk>=0) Link(Selected);
         else if (!D[Selected].Exists) Place(Selected);
-        else StartDesk=Selected;
+        else { StartDesk=Selected; MouseWire=false; }
     }
     auto& Desk=D[Selected];
     if (Press(EKeys::Delete,EKeys::Gamepad_FaceButton_Right))
@@ -79,6 +82,7 @@ void AGridDemoHUD::DrawHUD()
         Place(Selected);
         Desk.Constant=true;
         Desk.Value=!Change ? 0.0 : FMath::Clamp(Desk.Value+Change,-99.0,99.0);
+        Board.Reset();
     }
     if (Press(EKeys::O,EKeys::Gamepad_FaceButton_Top))
     {
@@ -86,6 +90,7 @@ void AGridDemoHUD::DrawHUD()
         Place(Selected);
         Desk.Constant=false;
         Desk.Op=First ? 1 : Desk.Op%6+1;
+        Board.Reset();
     }
     if (Press(EKeys::R,EKeys::Gamepad_FaceButton_Left))
     {
@@ -107,12 +112,14 @@ void AGridDemoHUD::DrawHUD()
     auto CX=[](int I){return 76.f+72*(I%10);};
     auto CY=[](int I){return 76.f+72*(I/10);};
     const TCHAR* Ops[]={TEXT(""),TEXT("+"),TEXT("-"),TEXT("*"),TEXT("/"),TEXT(">"),TEXT("<")};
+    const int Target=MouseWire ? Hover : Selected;
+    const bool Valid=StartDesk>=0 && Board.CanFinish(StartDesk,Target);
     for (int I=0; I<100; ++I)
     {
         float U=CX(I)-26,V=CY(I)-26;
         const auto& C=Board.Cells[I];
-        if (I==Selected || I==StartDesk || I==Board.Problem)
-            DrawRect(I==Board.Problem ? FLinearColor::Red : I==StartDesk ? Mint : Gold,
+        if ((Valid && I==Target) || I==Selected || I==StartDesk || I==Board.Problem)
+            DrawRect(Valid && I==Target ? Mint : I==Board.Problem ? FLinearColor::Red : I==StartDesk ? Mint : Gold,
                      X+(U-4)*S,Y+(V-4)*S,60*S,60*S);
         DrawRect(C.Raised ? FLinearColor(.02f,.32f,.23f) :
                  D[I].Exists ? FLinearColor(.09f,.16f,.22f) : Dark,X+U*S,Y+V*S,52*S,52*S);
@@ -126,6 +133,7 @@ void AGridDemoHUD::DrawHUD()
                 }
             continue;
         }
+        if (Board.Status==HumanGrid::State::Editing && !C.Op && !D[I].Constant && D[I].Op==1) continue;
         FString T=C.Raised ? FString::SanitizeFloat(C.Value,0) :
             D[I].Constant ? FString::FromInt(int(D[I].Value)) : FString(Ops[D[I].Op]);
         Label(T.Left(4),U+5,V+7,1.45f);
@@ -137,18 +145,20 @@ void AGridDemoHUD::DrawHUD()
             float A=CX(J), B=CY(J), U=CX(I), V=CY(I);
             float DX=(U>A)-(U<A), DY=(V>B)-(V<B);
             U-=27*DX; V-=27*DY;
-            FLinearColor Ink=Board.Obstructed(I,J) && !Board.Cells[I].Raised ?
+            FLinearColor Ink=Board.Problem==I ?
                 FLinearColor::Red : DX!=0 ? Mint : Gold;
             Line(A+27*DX,B+27*DY,U,V,Ink,3);
             for (int K : {-1,1}) Line(U,V,U-9*DX+6*K*DY,V-9*DY+6*K*DX,Ink,3);
         }
-    if (StartDesk>=0 && PC->IsInputKeyDown(EKeys::LeftMouseButton))
-        Line(CX(StartDesk),CY(StartDesk),MX,MY,Mint,2);
+    if (StartDesk>=0 && Target>=0 && Target!=StartDesk)
+        Line(CX(StartDesk),CY(StartDesk),CX(Target),CY(Target),Valid ? Mint : FLinearColor::Red,3);
+    const auto& Code=Board.Cells[Selected];
+    Label(FString::Printf(TEXT("OpA %d    OpB %d    OpC %d"),Code.Op,Code.A,Code.B),790,100);
     Label(TEXT("HUMAN GRID    /    10 x 10"),790,65,2);
     const TCHAR* Names[]={TEXT("EDIT"),TEXT("RUNNING"),TEXT("DONE"),TEXT("BLOCKED"),
                           TEXT("WAITING"),TEXT("INVALID"),TEXT("MATH ERROR")};
     Label(Names[int(Board.Status)],790,135,2.2f);
-    Label(TEXT("Click: desk   Drag: link / unlink"),790,215);
+    Label(TEXT("L: place/link   R-click: edit/cancel"),790,215);
     Label(TEXT("Arrows / D-pad: move"),790,265);
     Label(TEXT("Space / A: place or link"),790,315);
     Label(TEXT("W S / RB LB: value + / -  (0: zero)"),790,365);
