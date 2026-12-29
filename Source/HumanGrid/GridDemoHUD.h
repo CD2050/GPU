@@ -11,8 +11,9 @@ class HUMANGRID_API AGridDemoHUD : public AHUD
 public:
     virtual void DrawHUD() override;
 private:
-    HumanGrid::Grid<3,1> Board;
+    HumanGrid::Grid<10,10> Board;
     int Selected = 0;
+    int StartDesk = -1;
     bool Started = false;
-    bool Dirty = true;
+    bool InvalidLink = false;
 };
