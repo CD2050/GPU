@@ -4,6 +4,7 @@
 
 namespace HumanGrid
 {
+enum class WireMode { Add, Sub, Mul, Div };
 struct Desk
 {
     bool Exists = false;
@@ -11,6 +12,7 @@ struct Desk
     double Value = 0;
     int Op = 1;
     int Source[2] = {-1,-1};
+    WireMode Modes[2] = {};
 };
 struct Cell
 {
@@ -18,6 +20,7 @@ struct Cell
     int Op = 0, A = 0, B = 0;
     bool Raised = false;
     int Input[2] = {-1,-1};
+    WireMode Modes[2] = {};
 };
 enum class State { Editing, Running, Done, Blocked, Waiting, Invalid, Arithmetic };
 
@@ -45,29 +48,36 @@ struct Grid
         for (auto& c:Cells) c.Raised=false;
         if (Status!=State::Invalid) Status=State::Editing;
     }
-    enum class WireMode { Straight };
-    bool CanFinish(int from, int to, WireMode mode=WireMode::Straight) const
+
+    bool CanFinish(int from, int to, WireMode mode=WireMode::Add) const
     {
-        if (mode!=WireMode::Straight || !Direction(to,from) || !Desks[from].Exists) return false;
+        if (!Direction(to,from) || !Desks[from].Exists) return false;
         const auto& d=Desks[to];
-        return !d.Exists || d.Source[0]==from || d.Source[1]==from ||
-               (!d.Constant && d.Source[1]<0);
+        if (d.Source[0]==from || d.Source[1]==from) return true;
+        Grid preview=*this;
+        if (!preview.Desks[to].Exists) preview.Desks[to]=Desk{true};
+        return preview.ToggleLink(from,to,mode) && preview.Status!=State::Invalid;
     }
-    bool Finish(int from, int to, WireMode mode=WireMode::Straight)
+    bool Finish(int from, int to, WireMode mode=WireMode::Add)
     {
         if (!CanFinish(from,to,mode)) return false;
         if (!Desks[to].Exists) Desks[to]=Desk{true};
-        return ToggleLink(from,to);
+        return ToggleLink(from,to,mode);
     }
-    bool ToggleLink(int from, int to)
+    bool ToggleLink(int from, int to, WireMode mode=WireMode::Add)
     {
         if (!Direction(to,from) || !Desks[from].Exists || !Desks[to].Exists) return false;
         auto& d = Desks[to];
         auto& s = d.Source;
-        if (s[0] == from) { s[0] = s[1]; s[1] = -1; }
+        if (s[0] == from) { d.Modes[0]=d.Modes[1]; s[0] = s[1]; s[1] = -1; }
         else if (s[1] == from) s[1] = -1;
         else if (d.Constant || s[1] >= 0) return false;
-        else s[s[0] >= 0 ? 1 : 0] = from;
+        else
+        {
+            int slot=s[0]>=0 ? 1 : 0;
+            s[slot]=from;
+            d.Modes[slot]=mode;
+        }
         Reset();
         return true;
     }
@@ -129,6 +139,7 @@ struct Grid
                         if (c.Input[1]!=-1) return Fail(State::Invalid,j);
                         int slot=c.Input[0]<0 ? 0 : 1;
                         c.Input[slot]=prev;
+                        if (j==i) c.Modes[slot]=Desks[i].Modes[Desks[i].Source[0]==src ? 0 : 1];
                         (slot==0 ? c.A : c.B)=Direction(j,prev);
                         c.Op=d.Op;
                         pending=true;
@@ -136,6 +147,24 @@ struct Grid
                     if (j==i) break;
                     prev=j;
                 }
+            }
+        }
+        // Modes apply once at the original destination. Plain + wires retain manual desk operations.
+        for (int i=0;i<Count;++i)
+        {
+            auto& c=Cells[i];
+            int a=int(c.Modes[0]), b=int(c.Modes[1]);
+            if (!a && !b) continue;
+            bool pair=c.Input[1]>=0;
+            if (pair && (a/2!=b/2 || ((a&1) && (b&1)))) return Fail(State::Invalid,i);
+            c.Op=1+(a/2)*2+((a|b)&1);
+            if (!pair) c.B=a/2;
+            if (a&1)
+            {
+                int first=c.Input[0];
+                c.Input[0]=c.Input[1];
+                c.Input[1]=first;
+                int tmp=c.A; c.A=c.B; c.B=tmp;
             }
         }
         return Status=pending ? State::Running : State::Done;
@@ -156,7 +185,7 @@ struct Grid
             for (int k=0; k<2; ++k)
             {
                 int src=c.Input[k];
-                if (src==-1 && k==1) continue;
+                if (src==-1) { input[k]=k==0 ? c.A : c.B; continue; }
                 if (!Cells[src].Raised) ready=false;
                 else input[k]=Cells[src].Value;
             }
